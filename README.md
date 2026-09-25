@@ -8,6 +8,11 @@ Created and maintained by fALECX - twitch.tv/fALECX.
 - X: https://x.com/fALECX
 - Discord: `falecx`
 
+| | |
+|---|---|
+| ![Soundboard grid with hotkeys and dark/light toggle](docs/screenshots/board-dark.png) | ![Live waveform scrubber during playback](docs/screenshots/waveform-preview.png) |
+| ![Instant library search](docs/screenshots/library-search.png) | ![Light mode](docs/screenshots/light-mode.png) |
+
 ---
 
 # 🇬🇧 English
@@ -30,13 +35,6 @@ RP Soundboard Ultimate is an open-source TeamSpeak 3 soundboard plugin for Windo
 - Shows a live loudness-envelope waveform (voice-memo style) for whatever is playing, with click-to-seek
 - Stores boards, library metadata, and runtime config in the user's app data directory
 - Migrates legacy data from older RP Soundboard Ultimate desktop installs when present
-
-## 🇬🇧 Screenshots
-
-| | |
-|---|---|
-| ![Soundboard grid with hotkeys and dark/light toggle](docs/screenshots/board-dark.png) | ![Live waveform scrubber during playback](docs/screenshots/waveform-preview.png) |
-| ![Instant library search](docs/screenshots/library-search.png) | ![Light mode](docs/screenshots/light-mode.png) |
 
 ## 🇬🇧 Project Status
 
@@ -195,13 +193,6 @@ RP Soundboard Ultimate ist ein quelloffenes TeamSpeak-3-Soundboard-Plugin für W
 - Zeigt eine Lautstärke-Wellenform (wie eine Sprachmemo) für den laufenden Sound, mit Klick-zum-Springen
 - Speichert Boards, Bibliothek und Konfiguration im AppData-Verzeichnis
 - Migriert Daten aus älteren Desktop-Installationen automatisch
-
-## 🇩🇪 Screenshots
-
-| | |
-|---|---|
-| ![Soundboard-Grid mit Hotkeys und Dark/Light-Umschalter](docs/screenshots/board-dark.png) | ![Live-Wellenform während der Wiedergabe](docs/screenshots/waveform-preview.png) |
-| ![Sofortige Bibliothekssuche](docs/screenshots/library-search.png) | ![Heller Modus](docs/screenshots/light-mode.png) |
 
 ## 🇩🇪 Projektstatus
 
