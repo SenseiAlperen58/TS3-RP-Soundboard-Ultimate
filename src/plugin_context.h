@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <thread>
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -9,11 +10,14 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QFile>
+#include <QHash>
+#include <QMetaObject>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QtGlobal>
 
 #include "pluginsdk/include/ts3_functions.h"
+#include "src/audio/audio_decoder.h"
 #include "src/audio/preview_player.h"
 #include "src/core/storage.h"
 #include "src/core/update_checker.h"
@@ -31,25 +35,36 @@ namespace rpsu {
 class PluginContext {
  public:
   static PluginContext& instance() {
-    static PluginContext context;
-    return context;
+    // Intentionally leaked: a function-local static would be destroyed during
+    // DLL_PROCESS_DETACH at client exit, after the host QApplication is gone and
+    // under the loader lock. Destroying the QNetworkAccessManager there makes
+    // Qt5's bearer plugin issue a COM call that deadlocks, hanging TeamSpeak.
+    static PluginContext* context = new PluginContext();
+    return *context;
   }
 
   bool initialize() {
     state_ = storage_.loadState();
     playbackEngine_.onPreviewStatusChanged = [this](const QString& title, int durationMs, bool playing) {
-      // Cache the title/duration so pausePreview() can pass them back to the
-      // UI (setPreviewStatus disables buttons if title is empty, which used to
-      // make pause look like stop in TS3-routing mode).
-      if (playing) {
-        currentPreviewTitle_ = title;
-        currentPreviewDurationMs_ = durationMs;
-        if (positionPollTimer_) positionPollTimer_->start();
-      } else {
-        if (positionPollTimer_) positionPollTimer_->stop();
-        currentlyPlayingSoundId_.clear();
-      }
-      updatePreviewUi(title, durationMs, playing);
+      // The end of a sound is reported from TeamSpeak's audio thread, but
+      // widgets and timers may only be touched on the GUI thread.
+      QMetaObject::invokeMethod(QCoreApplication::instance(), [this, title, durationMs, playing]() {
+        // A queued "stopped" that arrives after the next sound already started
+        // is stale.
+        if (!playing && playbackEngine_.isActive()) return;
+        // Cache the title/duration so pausePreview() can pass them back to the
+        // UI (setPreviewStatus disables buttons if title is empty, which used
+        // to make pause look like stop in TS3-routing mode).
+        if (playing) {
+          currentPreviewTitle_ = title;
+          currentPreviewDurationMs_ = durationMs;
+          if (positionPollTimer_) positionPollTimer_->start();
+        } else {
+          if (positionPollTimer_) positionPollTimer_->stop();
+          currentlyPlayingSoundId_.clear();
+        }
+        updatePreviewUi(title, durationMs, playing);
+      }, Qt::AutoConnection);
     };
     playbackEngine_.initialize();
     applyRuntimeConfig();
@@ -296,10 +311,13 @@ class PluginContext {
 
       QString error;
       bool started = false;
+      const QString filePath = QDir(storage_.soundsDir()).filePath(sound.filename);
 #ifdef RPSU_ENABLE_TS3_ROUTING
       started = playbackEngine_.playSound(sound, storage_.soundsDir(), &error);
+      if (started) {
+        requestWaveform(filePath, sound.trimStartMs, sound.trimEndMs);
+      }
 #else
-      const QString filePath = QDir(storage_.soundsDir()).filePath(sound.filename);
       int previewDurationMs = 0;
       QString previewError;
       started = preview_.playFile(sound.soundId, filePath, &previewDurationMs, &previewError);
@@ -311,6 +329,7 @@ class PluginContext {
         currentPreviewDurationMs_ = previewDurationMs;
         if (positionPollTimer_) positionPollTimer_->start();
         updatePreviewUi(sound.displayName, previewDurationMs, true);
+        requestWaveform(filePath, 0, 0);
       }
 #endif
 
@@ -378,19 +397,6 @@ class PluginContext {
         if (pos >= 0) window_->updatePreviewProgress(pos);
       }
     });
-  }
-
-  ~PluginContext() {
-    if (positionPollTimer_) {
-      positionPollTimer_->stop();
-      delete positionPollTimer_;
-      positionPollTimer_ = nullptr;
-    }
-    if (previewClearTimer_) {
-      previewClearTimer_->stop();
-      delete previewClearTimer_;
-      previewClearTimer_ = nullptr;
-    }
   }
 
   void stopPreview() {
@@ -594,10 +600,13 @@ class PluginContext {
 
       QString error;
       bool started = false;
+      const QString filePath = QDir(storage_.soundsDir()).filePath(sound.filename);
 #ifdef RPSU_ENABLE_TS3_ROUTING
       started = playbackEngine_.playSound(override, storage_.soundsDir(), &error);
+      if (started) {
+        requestWaveform(filePath, override.trimStartMs, override.trimEndMs);
+      }
 #else
-      const QString filePath = QDir(storage_.soundsDir()).filePath(sound.filename);
       int previewDurationMs = 0;
       QString previewError;
       started = preview_.playFile(sound.soundId, filePath, &previewDurationMs, &previewError);
@@ -607,6 +616,7 @@ class PluginContext {
         currentPreviewDurationMs_ = previewDurationMs;
         if (positionPollTimer_) positionPollTimer_->start();
         updatePreviewUi(sound.displayName, previewDurationMs, true);
+        requestWaveform(filePath, 0, 0);
       }
 #endif
       if (started) {
@@ -760,8 +770,33 @@ class PluginContext {
       currentPreviewDurationMs_ = previewDurationMs;
       if (positionPollTimer_) positionPollTimer_->start();
       updatePreviewUi(title, previewDurationMs, true);
+      requestWaveform(previewPath, 0, 0);
     });
     return true;
+  }
+
+  // Computes the loudness envelope off the GUI thread (ffmpeg decode) and
+  // hands it to the preview bar. Must be called after the preview bar has been
+  // switched to "playing", or the result is ignored.
+  void requestWaveform(const QString& path, int startMs, int endMs) {
+    const QString key = QStringLiteral("%1|%2|%3|%4")
+                          .arg(path)
+                          .arg(QFileInfo(path).lastModified().toMSecsSinceEpoch())
+                          .arg(startMs)
+                          .arg(endMs);
+    waveformKey_ = key;
+    const auto cached = waveformCache_.constFind(key);
+    if (cached != waveformCache_.constEnd()) {
+      if (window_) window_->setPreviewWaveform(*cached);
+      return;
+    }
+    std::thread([this, key, path, startMs, endMs]() {
+      const QVector<float> peaks = AudioDecoder::computePeaks(path, startMs, endMs, kWaveformBins);
+      QMetaObject::invokeMethod(QCoreApplication::instance(), [this, key, peaks]() {
+        if (!peaks.isEmpty()) waveformCache_.insert(key, peaks);
+        if (key == waveformKey_ && window_) window_->setPreviewWaveform(peaks);
+      }, Qt::QueuedConnection);
+    }).detach();
   }
 
   // Remove leftover preview WAVs older than 10 minutes so we don't fill
@@ -795,6 +830,9 @@ class PluginContext {
   int currentPreviewDurationMs_ = 0;
   QString pendingUpdateVersion_;
   QString pendingUpdateUrl_;
+  static constexpr int kWaveformBins = 400;
+  QHash<QString, QVector<float>> waveformCache_;
+  QString waveformKey_;
 };
 
 }  // namespace rpsu

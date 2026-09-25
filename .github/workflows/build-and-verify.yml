@@ -1,0 +1,178 @@
+# Reusable build + verification pipeline.
+#
+# Everything that can break the plugin without anyone touching this repository
+# gets exercised here: the Qt version, the MSVC toolchain, the yt-dlp release
+# that CMake downloads at configure time, and the Windows runner image itself.
+# That is why it also runs on a weekly schedule (see ci.yml) - the point is to
+# find out that the plugin stopped building *before* a user reports it.
+name: build-and-verify
+
+on:
+  workflow_call:
+    inputs:
+      upload-artifact:
+        description: Upload the built .ts3_plugin package as a workflow artifact
+        type: boolean
+        default: true
+    outputs:
+      package-name:
+        description: File name of the produced .ts3_plugin package
+        value: ${{ jobs.build.outputs.package-name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # windows-latest on purpose: the weekly schedule in ci.yml exists precisely to
+    # tell us when the runner image moves under us. Pinning it here would hide
+    # exactly the class of breakage this pipeline is meant to surface.
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    outputs:
+      package-name: ${{ steps.package.outputs.name }}
+
+    env:
+      # Pinned on purpose. An unpinned Qt turns "the plugin broke" into "the
+      # plugin broke and we do not know which of the two changes did it".
+      # Must stay on the Qt major the TeamSpeak client ships (3.6.x: Qt 5.15).
+      QT_VERSION: 5.15.2
+      BUILD_DIR: build
+      INSTALL_DIR: build/install
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # cmake reads `git describe --tags` for the package version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Cheap, no toolchain needed: fails the run in ~5s when repo metadata is
+      # inconsistent, before spending 10 minutes on a Qt install.
+      - name: Repo metadata checks
+        run: |
+          npm test
+          node scripts/validate-release.js
+          node scripts/check-package.js
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Ensure Ninja is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+          ninja --version
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2019_64
+          modules: ''
+          cache: true
+
+      - name: Provide ffmpeg / ffprobe
+        shell: pwsh
+        run: |
+          $ffmpeg = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
+          if (-not $ffmpeg) {
+            choco install ffmpeg -y --no-progress
+            $ffmpeg = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
+          }
+          if (-not $ffmpeg) { throw 'ffmpeg.exe is not available on the runner' }
+          New-Item -ItemType Directory -Force -Path resources | Out-Null
+          Copy-Item $ffmpeg.Source resources/ffmpeg.exe -Force
+          $ffprobe = Get-Command ffprobe.exe -ErrorAction SilentlyContinue
+          if (-not $ffprobe) { throw 'ffprobe.exe is not available on the runner' }
+          Copy-Item $ffprobe.Source resources/ffprobe.exe -Force
+
+      - name: Configure
+        run: >
+          cmake -S . -B ${{ env.BUILD_DIR }} -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DRPSU_MAKE_PLUGIN_FILE=ON
+
+      - name: Build
+        run: cmake --build ${{ env.BUILD_DIR }} --config Release
+
+      - name: Install
+        run: cmake --install ${{ env.BUILD_DIR }} --config Release --prefix ${{ env.INSTALL_DIR }}
+
+      # --- the three checks that would have caught "Failed to open plugin." ---
+
+      # The loader is the only file TeamSpeak LoadLibrary()s. If it imports a
+      # runtime DLL, the client's own (older) copy can shadow ours and the load
+      # fails with no usable diagnostics on the user's machine.
+      - name: Verify loader has no shadowable runtime imports
+        shell: pwsh
+        run: ./scripts/check-imports.ps1 -InstallPrefix ${{ env.INSTALL_DIR }}
+
+      # LoadLibrary -> GetProcAddress -> ts3plugin_apiVersion(), i.e. exactly
+      # what the client does before it decides to show "Failed to open plugin.".
+      - name: Verify the plugin loads like TeamSpeak loads it
+        shell: pwsh
+        run: |
+          $checker = Get-ChildItem -Path '${{ env.BUILD_DIR }}' -Filter rpsu_plugin_check.exe -Recurse -File |
+            Select-Object -First 1
+          if (-not $checker) { throw 'rpsu_plugin_check.exe was not built' }
+          & $checker.FullName (Resolve-Path '${{ env.INSTALL_DIR }}').Path
+          if ($LASTEXITCODE -ne 0) { throw 'rpsu_plugin_check failed' }
+
+      # Most install() rules are OPTIONAL, so a missing Qt DLL or platform
+      # plugin silently produces a package that installs and then misbehaves.
+      - name: Verify package contents
+        run: node scripts/check-package.js ${{ env.INSTALL_DIR }}
+
+      - name: Locate package
+        id: package
+        shell: pwsh
+        run: |
+          $pkg = Get-ChildItem -Path release -Filter *.ts3_plugin -File | Select-Object -First 1
+          if (-not $pkg) { throw 'no .ts3_plugin was produced' }
+          "name=$($pkg.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "path=$($pkg.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "package: $($pkg.Name) ($([math]::Round($pkg.Length / 1MB, 1)) MB)"
+
+      # Check the zip a user actually downloads, not just the staging directory.
+      - name: Verify the packaged zip
+        shell: pwsh
+        run: |
+          $pkg = '${{ steps.package.outputs.path }}'
+          $unpacked = Join-Path $env:RUNNER_TEMP 'unpacked'
+          Remove-Item $unpacked -Recurse -Force -ErrorAction SilentlyContinue
+          Copy-Item $pkg (Join-Path $env:RUNNER_TEMP 'package.zip') -Force
+          Expand-Archive (Join-Path $env:RUNNER_TEMP 'package.zip') -DestinationPath $unpacked
+          node scripts/check-package.js $unpacked
+          if ($LASTEXITCODE -ne 0) { throw 'packaged zip failed verification' }
+          ./scripts/check-imports.ps1 -InstallPrefix $unpacked
+          if ($LASTEXITCODE -ne 0) { throw 'packaged zip failed import verification' }
+
+      - name: Upload package
+        if: inputs.upload-artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: release/*.ts3_plugin
+          if-no-files-found: error
+          retention-days: 30
+
+      # The loader writes its own diagnostics; keep them when something failed.
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-logs
+          path: |
+            ${{ env.BUILD_DIR }}/CMakeFiles/CMakeConfigureLog.yaml
+            ${{ env.BUILD_DIR }}/CMakeCache.txt
+          if-no-files-found: ignore
+          retention-days: 7

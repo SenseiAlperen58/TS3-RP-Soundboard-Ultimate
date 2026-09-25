@@ -202,6 +202,9 @@ static int load_runtime(void) {
   /* No LOAD_WITH_ALTERED_SEARCH_PATH: use standard search order so that
      SetDllDirectoryW(runtimeDir) above is honoured for dependency resolution. */
   g_runtime.module = LoadLibraryW(runtimePath);
+  /* SetDllDirectoryW is process-wide: restore the default so later LoadLibrary
+     calls made by TeamSpeak itself never resolve into our support directory. */
+  SetDllDirectoryW(NULL);
   if (!g_runtime.module) {
     append_last_error("load_runtime: LoadLibraryExW failed");
     g_runtimeLoadState = -1;
@@ -355,7 +358,7 @@ PLUGINS_EXPORTDLL int ts3plugin_apiVersion(void) {
   if (load_runtime() && g_runtime.apiVersion) {
     return g_runtime.apiVersion();
   }
-  return 26;
+  return RPSU_TS3_API_VERSION;
 }
 
 PLUGINS_EXPORTDLL const char* ts3plugin_author(void) {
@@ -408,10 +411,11 @@ PLUGINS_EXPORTDLL void ts3plugin_shutdown(void) {
     g_runtime.shutdown();
   }
   // Intentionally do NOT FreeLibrary() the runtime here. Unloading the runtime
-  // DLL tears down Qt state (statically linked into the runtime) while TS3 is
-  // still running its own Qt event loop, which crashes the client on
-  // deactivate. Leave the runtime mapped — on re-activate, the loader will
-  // reuse the already-loaded module and call ts3plugin_init() again.
+  // DLL tears down its Qt state (Qt is dynamically linked; the Qt DLLs live in
+  // the support subdirectory) while TS3 is still running its own Qt event loop,
+  // which crashes the client on deactivate. Leave the runtime mapped — on
+  // re-activate, the loader will reuse the already-loaded module and call
+  // ts3plugin_init() again.
   if (g_registeredPluginId) {
     free(g_registeredPluginId);
     g_registeredPluginId = NULL;

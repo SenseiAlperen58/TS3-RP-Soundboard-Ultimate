@@ -1,2 +1,7 @@
 #pragma once
 #define RPSU_VERSION_STRING "@PROJECT_VERSION@"
+
+/* TeamSpeak plugin API version reported by ts3plugin_apiVersion().
+   Defined once in CMakeLists.txt (RPSU_TS3_API_VERSION) and shared by the
+   loader, the runtime and package.ini so the three can never drift apart. */
+#define RPSU_TS3_API_VERSION @RPSU_TS3_API_VERSION@

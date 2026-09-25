@@ -3,5 +3,5 @@ Type = Plugin
 Author = fALECX - twitch.tv/fALECX
 Version = @RPSU_PACKAGE_VERSION@
 Platforms = win64
-APIVERSION = 26
+APIVERSION = @RPSU_TS3_API_VERSION@
 Description = Native TeamSpeak 3 soundboard plugin for RP Soundboard Ultimate.

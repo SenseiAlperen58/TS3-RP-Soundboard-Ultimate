@@ -16,7 +16,7 @@ struct TS3Functions ts3Functions;
 
 namespace {
 
-constexpr int kPluginApiVersion = 26;
+constexpr int kPluginApiVersion = RPSU_TS3_API_VERSION;
 constexpr int kMenuOpenWindow = 1;
 QByteArray g_pluginId;
 

@@ -1,11 +1,16 @@
 {
   "name": "rp-soundboard-ultimate",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "Native TeamSpeak 3 soundboard plugin for Windows.",
   "scripts": {
     "test": "node --test tests/release.test.js",
     "validate:release": "node scripts/validate-release.js",
+    "check:package": "node scripts/check-package.js",
+    "verify": "powershell -ExecutionPolicy Bypass -File scripts/verify.ps1",
+    "verify:package": "powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Package",
+    "ci:run": "gh workflow run ci.yml",
+    "ci:watch": "gh run watch",
     "deploy:ts3": "powershell -ExecutionPolicy Bypass -File scripts/test-teamspeak.ps1 -Build -StopTeamSpeak",
     "deploy:ts3:start": "powershell -ExecutionPolicy Bypass -File scripts/test-teamspeak.ps1 -Build -StopTeamSpeak -StartTeamSpeak"
   },

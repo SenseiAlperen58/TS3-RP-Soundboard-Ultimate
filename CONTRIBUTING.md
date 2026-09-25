@@ -34,11 +34,12 @@ Do not reintroduce Electron, browser UI, or unrelated desktop-app scaffolding.
 
 ## Local Checks
 
-Repository-level checks:
+Repository-level checks (no compiler required):
 
 ```powershell
 npm test
 npm run validate:release
+npm run check:package
 ```
 
 Native build:
@@ -48,6 +49,19 @@ cmake -S . -B build_msvc_qt5 -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release
 cmake --build build_msvc_qt5
 cmake --install build_msvc_qt5 --prefix build_msvc_qt5/install
 ```
+
+Full verification - build, install, package and every check CI runs:
+
+```powershell
+npm run verify
+```
+
+This is what catches a plugin that no longer loads (`Failed to open plugin.` in
+the client). See [docs/plugin-load-failures.md](docs/plugin-load-failures.md)
+before changing `src/plugin_loader.c` or the loader's link settings.
+
+If you have no local toolchain, push a branch and let CI run the same pipeline,
+or trigger it with `npm run ci:run`.
 
 TeamSpeak smoke test:
 
@@ -77,6 +91,7 @@ Include:
 - [ ] Build succeeds from a clean configure
 - [ ] `npm test` passes
 - [ ] `npm run validate:release` passes
+- [ ] `npm run verify` passes (or CI is green on the branch)
 - [ ] TeamSpeak plugin load path still works if touched
 - [ ] Docs/changelog updated when needed
 - [ ] No local artifacts, logs, or generated outputs were committed

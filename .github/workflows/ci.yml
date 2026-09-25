@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  # Weekly canary. Nothing in this repo needs to change for the plugin to stop
+  # working: a new Qt patch release, a new yt-dlp release (CMake downloads the
+  # latest at configure time), or a new Windows runner image can each break it.
+  # This is the "maintain it without spending time on it" part - if the badge
+  # goes red on a Monday, something outside the repo moved.
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    uses: ./.github/workflows/build-and-verify.yml
+    with:
+      upload-artifact: true

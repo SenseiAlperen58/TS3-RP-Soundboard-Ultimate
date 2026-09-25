@@ -1,0 +1,43 @@
+# Tag -> verified build -> GitHub Release with the .ts3_plugin attached.
+#
+# It reuses build-and-verify.yml, so a release can only be published if it
+# passed exactly the same checks CI runs. No separate release recipe to keep in
+# sync, and nothing to build by hand.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-and-verify.yml
+    with:
+      upload-artifact: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.package-name }}
+          path: release
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: release/*.ts3_plugin
+          generate_release_notes: true
+          draft: true  # published manually after a smoke test in a real client

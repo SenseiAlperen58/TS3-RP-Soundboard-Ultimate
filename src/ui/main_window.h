@@ -27,6 +27,8 @@ class QToolButton;
 
 namespace rpsu {
 
+class WaveformSeekBar;
+
 class MainWindow : public QWidget {
  public:
   explicit MainWindow(QWidget* parent = nullptr);
@@ -35,6 +37,7 @@ class MainWindow : public QWidget {
   int selectedCellIndex() const { return selectedCellIndex_; }
   void setPreviewStatus(const QString& title, int durationMs, bool playing, bool paused = false);
   void updatePreviewProgress(int posMs);
+  void setPreviewWaveform(const QVector<float>& peaks);
   void showUpdateBanner(const QString& version, const QString& url);
 
   std::function<void(const QString& boardId)> onBoardSelected;
@@ -82,6 +85,7 @@ class MainWindow : public QWidget {
   QString buildCellButtonLabel(const Cell& cell, const QString& fallbackText) const;
   const BoardRecord* activeBoard() const;
   void setSelectedCell(int cellIndex);
+  void updatePreviewTime(int posMs);
   void handleCellClick(int cellIndex, const QString& soundId);
   void openCreateBoardDialog();
   void openYouTubeDialog();
@@ -114,8 +118,9 @@ class MainWindow : public QWidget {
   QPushButton* pausePreviewButton_ = nullptr;
   QPushButton* resumePreviewButton_ = nullptr;
   QPushButton* stopPreviewButton_ = nullptr;
-  QSlider* progressSlider_ = nullptr;
-  bool sliderDragging_ = false;
+  WaveformSeekBar* progressBar_ = nullptr;
+  QLabel* previewTimeLabel_ = nullptr;
+  int previewDurationMs_ = 0;
   QLineEdit* freesoundApiKey_ = nullptr;
   QPushButton* youtubeButton_ = nullptr;
   QPushButton* importButton_ = nullptr;

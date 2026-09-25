@@ -258,6 +258,133 @@ static QString tableItemStyleSheet(const Theme& t) {
 }
 
 // ---------------------------------------------------------------------------
+// Voice-memo style seek bar: the sound's loudness envelope drawn as rounded
+// bars, the part already played in the accent colour. Click or drag to seek.
+// Without envelope data (still loading, or ffmpeg missing) it draws flat bars
+// and still works as a plain progress bar.
+// ---------------------------------------------------------------------------
+
+class WaveformSeekBar : public QWidget {
+ public:
+  explicit WaveformSeekBar(QWidget* parent = nullptr) : QWidget(parent) {
+    setObjectName(QStringLiteral("waveformBar"));
+    setFixedHeight(40);
+    setMinimumWidth(120);
+    setCursor(Qt::PointingHandCursor);
+  }
+
+  void setDuration(int ms) {
+    durationMs_ = qMax(0, ms);
+    positionMs_ = qBound(0, positionMs_, durationMs_);
+    update();
+  }
+
+  void setPosition(int ms) {
+    if (dragging_) return;
+    positionMs_ = qBound(0, ms, durationMs_);
+    update();
+  }
+
+  void setPeaks(const QVector<float>& peaks) {
+    peaks_ = peaks;
+    update();
+  }
+
+  void setColors(const QColor& played, const QColor& unplayed) {
+    played_ = played;
+    unplayed_ = unplayed;
+    update();
+  }
+
+  void reset() {
+    durationMs_ = 0;
+    positionMs_ = 0;
+    dragging_ = false;
+    peaks_.clear();
+    update();
+  }
+
+  bool isDragging() const { return dragging_; }
+  int position() const { return positionMs_; }
+
+  std::function<void(int ms)> onScrub;
+  std::function<void(int ms)> onSeek;
+
+ protected:
+  void paintEvent(QPaintEvent*) override {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(Qt::NoPen);
+
+    const bool active = isEnabled() && durationMs_ > 0;
+    const double progressX = active ? static_cast<double>(positionMs_) / durationMs_ * width() : 0.0;
+    const int step = kBarWidth + kBarGap;
+    const int count = qMax(1, (width() + kBarGap) / step);
+    const double offsetX = (width() - (count * step - kBarGap)) / 2.0;
+    const double mid = height() / 2.0;
+    const double maxHalf = height() / 2.0 - 1.0;
+
+    QColor unplayed = unplayed_;
+    if (!active) unplayed.setAlphaF(unplayed.alphaF() * 0.5);
+
+    for (int i = 0; i < count; ++i) {
+      float level = kFlatLevel;
+      if (!peaks_.isEmpty()) {
+        const int from = i * peaks_.size() / count;
+        const int to = qMax(from + 1, (i + 1) * peaks_.size() / count);
+        level = 0.0f;
+        for (int k = from; k < to && k < peaks_.size(); ++k) level = qMax(level, peaks_[k]);
+      }
+      const double half = qMax(1.5, static_cast<double>(level) * maxHalf);
+      const double x = offsetX + i * step;
+      p.setBrush(active && x + kBarWidth / 2.0 <= progressX ? played_ : unplayed);
+      p.drawRoundedRect(QRectF(x, mid - half, kBarWidth, half * 2.0), kBarWidth / 2.0, kBarWidth / 2.0);
+    }
+
+    if (active) {
+      const double x = qBound(1.0, progressX, width() - 1.0);
+      p.setBrush(played_);
+      p.drawRoundedRect(QRectF(x - 1.0, 0.0, 2.0, height()), 1.0, 1.0);
+    }
+  }
+
+  void mousePressEvent(QMouseEvent* ev) override {
+    if (ev->button() != Qt::LeftButton || durationMs_ <= 0) return;
+    dragging_ = true;
+    scrubTo(ev->pos().x());
+  }
+
+  void mouseMoveEvent(QMouseEvent* ev) override {
+    if (dragging_) scrubTo(ev->pos().x());
+  }
+
+  void mouseReleaseEvent(QMouseEvent* ev) override {
+    if (ev->button() != Qt::LeftButton || !dragging_) return;
+    dragging_ = false;
+    if (onSeek) onSeek(positionMs_);
+  }
+
+ private:
+  static constexpr int kBarWidth = 3;
+  static constexpr int kBarGap = 2;
+  static constexpr float kFlatLevel = 0.12f;
+
+  void scrubTo(int x) {
+    const double ratio = qBound(0.0, static_cast<double>(x) / qMax(1, width()), 1.0);
+    positionMs_ = static_cast<int>(ratio * durationMs_);
+    update();
+    if (onScrub) onScrub(positionMs_);
+  }
+
+  QVector<float> peaks_;
+  QColor played_ = QColor(0x3b, 0x82, 0xf6);
+  QColor unplayed_ = QColor(0x6b, 0x70, 0x80);
+  int durationMs_ = 0;
+  int positionMs_ = 0;
+  bool dragging_ = false;
+};
+
+// ---------------------------------------------------------------------------
 // YouTube Search Dialog
 // ---------------------------------------------------------------------------
 
@@ -1728,16 +1855,21 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
   previewLayout->addWidget(resumePreviewButton_);
   previewLayout->addWidget(stopPreviewButton_);
 
-  progressSlider_ = new QSlider(Qt::Horizontal, previewBar_);
-  progressSlider_->setObjectName(QStringLiteral("progressSlider"));
-  progressSlider_->setEnabled(false);
-  progressSlider_->setRange(0, 0);
-  progressSlider_->setValue(0);
-  progressSlider_->setFixedHeight(16);
-  progressSlider_->setCursor(Qt::PointingHandCursor);
+  progressBar_ = new WaveformSeekBar(previewBar_);
+  progressBar_->setEnabled(false);
+
+  previewTimeLabel_ = new QLabel(previewBar_);
+  previewTimeLabel_->setObjectName(QStringLiteral("previewTimeLabel"));
+  previewTimeLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  previewTimeLabel_->setMinimumWidth(78);
+
+  auto* waveformRow = new QHBoxLayout();
+  waveformRow->setSpacing(10);
+  waveformRow->addWidget(progressBar_, 1);
+  waveformRow->addWidget(previewTimeLabel_);
 
   previewOuterLayout->addLayout(previewLayout);
-  previewOuterLayout->addWidget(progressSlider_);
+  previewOuterLayout->addLayout(waveformRow);
   contentLayout->addWidget(previewBar_);
 
   // Sound grid + library
@@ -1837,8 +1969,8 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
 
   // ── Connections ──────────────────────────────────────────────────────────
   connect(darkModeButton_, &QToolButton::toggled, this, [this](bool on) {
-    darkMode_ = on;
-    darkModeButton_->setIcon(on ? makeSunIcon(24) : makeMoonIcon(24));
+    // rebuild() takes the theme from state_, so it has to change first.
+    state_.config.darkMode = on;
     rebuild();
     if (onDarkModeChanged) onDarkModeChanged(on);
   });
@@ -1996,13 +2128,10 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
   connect(colsSpin_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int cols) {
     if (!rebuildingUi_ && onActiveBoardSizeChanged) onActiveBoardSizeChanged(rowsSpin_->value(), cols);
   });
-  connect(progressSlider_, &QSlider::sliderPressed, this, [this]() {
-    sliderDragging_ = true;
-  });
-  connect(progressSlider_, &QSlider::sliderReleased, this, [this]() {
-    sliderDragging_ = false;
-    if (onSeekPreview) onSeekPreview(progressSlider_->value());
-  });
+  progressBar_->onScrub = [this](int posMs) { updatePreviewTime(posMs); };
+  progressBar_->onSeek = [this](int posMs) {
+    if (onSeekPreview) onSeekPreview(posMs);
+  };
   connect(pausePreviewButton_, &QPushButton::clicked, this, [this]() {
     if (onPausePreview) onPausePreview();
   });
@@ -2021,7 +2150,12 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
 void MainWindow::applyTheme() {
   const Theme t = darkMode_ ? darkTheme() : lightTheme();
 
-  // Qt stylesheet: %1..%21 placeholders, filled in order at the bottom
+  // Qt only re-styles already-polished children when the window itself is
+  // polished. Before the first show() it is not, so children polished during
+  // construction would keep the previous theme.
+  ensurePolished();
+
+  // Qt stylesheet: %1..%18 placeholders, filled in order at the bottom
   setStyleSheet(QStringLiteral(
     "QWidget { background: %1; color: %2; }"
     "#topBarFrame { background: %3; border-bottom: 1px solid %4; }"
@@ -2067,7 +2201,9 @@ void MainWindow::applyTheme() {
     "QSlider::sub-page:horizontal { background: %16; border-radius: 2px; }"
 
     "#previewBar { background: %17; border: 1px solid %18; border-radius: 10px; }"
-    "#previewLabel { color: %7; font-size: 12px; }"
+    "#previewLabel { color: %7; font-size: 12px; background: transparent; }"
+    "#previewTimeLabel { color: %7; font-size: 11px; font-weight: 600; background: transparent; }"
+    "#waveformBar { background: transparent; }"
     "#stopPreviewButton { background: transparent; border: none; padding: 0px; }"
     "#stopPreviewButton:hover:enabled { background: rgba(239,68,68,0.12); border-radius: 16px; }"
 
@@ -2104,11 +2240,12 @@ void MainWindow::applyTheme() {
        t.inputBg,            // 15
        t.cellSelected,       // 16
        t.previewBg,          // 17
-       t.previewBorder,      // 18
-       t.cellBorder,         // 19
-       t.cellBg,             // 20
-       t.cellHover)          // 21
+       t.previewBorder)      // 18
   );
+
+  QColor unplayed(t.textMuted);
+  unplayed.setAlpha(120);
+  progressBar_->setColors(QColor(t.cellSelected), unplayed);
 
   setSelectedCell(selectedCellIndex_);
 }
@@ -2148,8 +2285,10 @@ void MainWindow::setPreviewStatus(const QString& title, int durationMs, bool pla
     resumePreviewButton_->setIcon(resumePreviewButton_->property("iconDisabled").value<QIcon>());
     stopPreviewButton_->setEnabled(false);
     stopPreviewButton_->setIcon(stopPreviewButton_->property("iconDisabled").value<QIcon>());
-    progressSlider_->setEnabled(false);
-    { QSignalBlocker b(progressSlider_); progressSlider_->setRange(0, 0); progressSlider_->setValue(0); }
+    progressBar_->setEnabled(false);
+    progressBar_->reset();
+    previewDurationMs_ = 0;
+    previewTimeLabel_->clear();
     liveIndicator_->setVisible(false);
     if (onPreviewStatusChanged) onPreviewStatusChanged(QString(), 0, false, false);
     return;
@@ -2174,20 +2313,38 @@ void MainWindow::setPreviewStatus(const QString& title, int durationMs, bool pla
   stopPreviewButton_->setIcon(stopPreviewButton_->property("iconEnabled").value<QIcon>());
   stopPreviewButton_->setEnabled(true);
   if (durationMs > 0) {
-    QSignalBlocker b(progressSlider_);
-    progressSlider_->setRange(0, durationMs);
-    progressSlider_->setEnabled(true);
+    previewDurationMs_ = durationMs;
+    progressBar_->setDuration(durationMs);
+    progressBar_->setEnabled(true);
+    if (!progressBar_->isDragging()) updatePreviewTime(progressBar_->position());
   }
   liveIndicator_->setVisible(!paused);
   if (onPreviewStatusChanged) onPreviewStatusChanged(title, durationMs, playing, paused);
 }
 
 void MainWindow::updatePreviewProgress(int posMs) {
-  if (!sliderDragging_) {
-    QSignalBlocker b(progressSlider_);
-    progressSlider_->setValue(posMs);
-  }
+  progressBar_->setPosition(posMs);
+  if (!progressBar_->isDragging()) updatePreviewTime(posMs);
   if (onPreviewProgressChanged) onPreviewProgressChanged(posMs);
+}
+
+void MainWindow::setPreviewWaveform(const QVector<float>& peaks) {
+  // A late result for a sound that already stopped must not paint a stale
+  // envelope into the idle bar.
+  if (!progressBar_->isEnabled()) return;
+  progressBar_->setPeaks(peaks);
+}
+
+void MainWindow::updatePreviewTime(int posMs) {
+  if (previewDurationMs_ <= 0) {
+    previewTimeLabel_->clear();
+    return;
+  }
+  const auto clock = [](int ms) {
+    const int seconds = qMax(0, ms) / 1000;
+    return QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0'));
+  };
+  previewTimeLabel_->setText(QStringLiteral("%1 / %2").arg(clock(posMs), clock(previewDurationMs_)));
 }
 
 void MainWindow::showUpdateBanner(const QString& version, const QString& url) {
@@ -2214,8 +2371,10 @@ void MainWindow::setSelectedCell(int cellIndex) {
   const Theme t = darkMode_ ? darkTheme() : lightTheme();
   for (int i = 0; i < cellCards_.size(); ++i) {
     if (!cellCards_[i]) continue;
+    // Scoped to the card itself: an unscoped rule would also paint a border
+    // and background onto the emoji button and label inside it.
     cellCards_[i]->setStyleSheet(QStringLiteral(
-      "background: %1; border: 1px solid %2; border-radius: 10px;"
+      "#cellCard { background: %1; border: 1px solid %2; border-radius: 10px; }"
     ).arg(i == selectedCellIndex_ ? t.accentBg : t.cellBg,
           i == selectedCellIndex_ ? t.cellSelected : t.cellBorder));
   }
@@ -2420,6 +2579,12 @@ void MainWindow::rebuild() {
     delete item;
   }
   pageButtons_.clear();
+  darkMode_ = state_.config.darkMode;
+  {
+    QSignalBlocker blocker(darkModeButton_);
+    darkModeButton_->setChecked(darkMode_);
+    darkModeButton_->setIcon(darkMode_ ? makeSunIcon(24) : makeMoonIcon(24));
+  }
   const Theme t = darkMode_ ? darkTheme() : lightTheme();
   QHash<QString, QString> soundNamesById;
   soundNamesById.reserve(state_.library.size());
@@ -2478,12 +2643,6 @@ void MainWindow::rebuild() {
   {
     QSignalBlocker blocker(libraryHideAssignedCheckbox_);
     libraryHideAssignedCheckbox_->setChecked(state_.config.libraryHideAssigned);
-  }
-  darkMode_ = state_.config.darkMode;
-  {
-    QSignalBlocker blocker(darkModeButton_);
-    darkModeButton_->setChecked(darkMode_);
-    darkModeButton_->setIcon(darkMode_ ? makeSunIcon(24) : makeMoonIcon(24));
   }
   applyTheme();
   volumeRemoteSlider_->setValue(state_.config.volumeRemote);
@@ -2551,11 +2710,9 @@ void MainWindow::rebuild() {
       }
 
       auto* cellWidget = new QWidget(gridHost_);
+      cellWidget->setObjectName(QStringLiteral("cellCard"));
       cellWidget->setMinimumSize(minCellWidth, minCellHeight);
       cellWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-      cellWidget->setStyleSheet(QStringLiteral(
-        "background: %1; border: 1px solid %2; border-radius: 10px;"
-      ).arg(t.cellBg, t.cellBorder));
 
       auto* cellLayout = new QVBoxLayout(cellWidget);
       cellLayout->setContentsMargins(cellMargin, cellMargin, cellMargin, cellMargin);
