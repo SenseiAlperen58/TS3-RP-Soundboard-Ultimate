@@ -27,8 +27,16 @@ RP Soundboard Ultimate is an open-source TeamSpeak 3 soundboard plugin for Windo
 - Opens a TeamSpeak-owned Qt control window from the plugin menu with soundboard grids and hotkeys for fast in-scene triggering
 - Imports local audio files into a persistent sound library
 - Supports YouTube search/download through bundled helper tools
+- Shows a live loudness-envelope waveform (voice-memo style) for whatever is playing, with click-to-seek
 - Stores boards, library metadata, and runtime config in the user's app data directory
 - Migrates legacy data from older RP Soundboard Ultimate desktop installs when present
+
+## 🇬🇧 Screenshots
+
+| | |
+|---|---|
+| ![Soundboard grid with hotkeys and dark/light toggle](docs/screenshots/board-dark.png) | ![Live waveform scrubber during playback](docs/screenshots/waveform-preview.png) |
+| ![Instant library search](docs/screenshots/library-search.png) | ![Light mode](docs/screenshots/light-mode.png) |
 
 ## 🇬🇧 Project Status
 
@@ -45,7 +53,7 @@ The upstream implementation reference is documented in [docs/upstream-basis.md](
 - TeamSpeak 3 64-bit client
 - CMake 3.21+
 - Visual Studio 2022 or another Windows C++17 toolchain
-- Qt 5 or Qt 6 with `Core`, `Widgets`, and `Network`
+- Qt 5.15 with `Core`, `Widgets`, and `Network` (the runtime must match the Qt major version TeamSpeak 3 itself uses — Qt 6 loads but crashes the client on window open)
 
 ## 🇬🇧 Repository Layout
 
@@ -184,8 +192,16 @@ RP Soundboard Ultimate ist ein quelloffenes TeamSpeak-3-Soundboard-Plugin für W
 - Öffnet ein Qt-Steuerungsfenster über das TS3-Plugin-Menü mit Sound-Grids und Hotkeys für schnelles Auslösen mitten in der Szene
 - Importiert lokale Audiodateien in eine persistente Soundbibliothek
 - Unterstützt YouTube-Suche und -Download über mitgelieferte Hilfsprogramme
+- Zeigt eine Lautstärke-Wellenform (wie eine Sprachmemo) für den laufenden Sound, mit Klick-zum-Springen
 - Speichert Boards, Bibliothek und Konfiguration im AppData-Verzeichnis
 - Migriert Daten aus älteren Desktop-Installationen automatisch
+
+## 🇩🇪 Screenshots
+
+| | |
+|---|---|
+| ![Soundboard-Grid mit Hotkeys und Dark/Light-Umschalter](docs/screenshots/board-dark.png) | ![Live-Wellenform während der Wiedergabe](docs/screenshots/waveform-preview.png) |
+| ![Sofortige Bibliothekssuche](docs/screenshots/library-search.png) | ![Heller Modus](docs/screenshots/light-mode.png) |
 
 ## 🇩🇪 Projektstatus
 
@@ -202,7 +218,7 @@ Die Upstream-Referenzimplementierung ist in [docs/upstream-basis.md](docs/upstre
 - TeamSpeak 3 64-Bit-Client
 - CMake 3.21+
 - Visual Studio 2022 oder eine andere Windows-C++17-Toolchain
-- Qt 5 oder Qt 6 mit `Core`, `Widgets` und `Network`
+- Qt 5.15 mit `Core`, `Widgets` und `Network` (die Runtime muss dieselbe Qt-Hauptversion wie TeamSpeak 3 selbst verwenden — Qt 6 lädt zwar, lässt den Client aber beim Öffnen des Fensters abstürzen)
 
 ## 🇩🇪 Repository-Struktur
 
