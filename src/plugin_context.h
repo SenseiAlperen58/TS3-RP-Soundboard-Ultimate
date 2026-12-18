@@ -272,6 +272,18 @@ class PluginContext {
   }
 
   void playHotkey(const QString& keyword) {
+    // Global playback-control hotkeys bypass the globalHotkeysEnabled toggle:
+    // that setting gates per-sound hotkeys, but Pause/Stop are expected to work
+    // whenever the user has assigned them.
+    if (keyword == QStringLiteral("global:toggle_pause")) {
+      pausePreview();
+      return;
+    }
+    if (keyword == QStringLiteral("global:stop")) {
+      stopPreview();
+      return;
+    }
+
     if (!state_.config.globalHotkeysEnabled) {
       return;
     }

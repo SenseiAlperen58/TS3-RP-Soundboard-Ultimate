@@ -328,6 +328,22 @@ AppState stateFromJson(const QJsonObject& libraryObject, const QJsonObject& boar
 
 QVector<HotkeyBinding> buildHotkeyBindings(const AppState& state) {
   QVector<HotkeyBinding> bindings;
+
+  // Global playback-control hotkeys. Always registered so users can bind keys
+  // for them from TeamSpeak's own Hotkeys dialog, independently of any board
+  // or cell assignment.
+  {
+    HotkeyBinding togglePause;
+    togglePause.keyword = QStringLiteral("global:toggle_pause");
+    togglePause.displayValue = QStringLiteral("Toggle Pause/Resume Playback");
+    bindings.push_back(togglePause);
+
+    HotkeyBinding stopAll;
+    stopAll.keyword = QStringLiteral("global:stop");
+    stopAll.displayValue = QStringLiteral("Stop All Playback");
+    bindings.push_back(stopAll);
+  }
+
   for (const BoardRecord& board : state.boards) {
     if (!board.hotkey.isEmpty()) {
       HotkeyBinding binding;
