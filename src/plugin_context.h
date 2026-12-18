@@ -283,6 +283,30 @@ class PluginContext {
       stopPreview();
       return;
     }
+    if (keyword == QStringLiteral("global:volume_up")) {
+      adjustVolume(+5);
+      return;
+    }
+    if (keyword == QStringLiteral("global:volume_down")) {
+      adjustVolume(-5);
+      return;
+    }
+    if (keyword == QStringLiteral("global:next_sound")) {
+      playRelativeSound(+1);
+      return;
+    }
+    if (keyword == QStringLiteral("global:prev_sound")) {
+      playRelativeSound(-1);
+      return;
+    }
+    if (keyword == QStringLiteral("global:next_board")) {
+      switchBoardRelative(+1);
+      return;
+    }
+    if (keyword == QStringLiteral("global:prev_board")) {
+      switchBoardRelative(-1);
+      return;
+    }
 
     if (!state_.config.globalHotkeysEnabled) {
       return;
@@ -463,6 +487,79 @@ class PluginContext {
     if (window_) {
       window_->setPreviewStatus(title, durationMs, playing);
     }
+  }
+
+  void adjustVolume(int delta) {
+    const int newLocal = qBound(0, state_.config.volumeLocal + delta, 100);
+    const int newRemote = qBound(0, state_.config.volumeRemote + delta, 100);
+    state_.config.volumeLocal = newLocal;
+    state_.config.volumeRemote = newRemote;
+    applyRuntimeConfig();
+    storage_.saveState(state_);
+    refreshWindow();
+  }
+
+  // Finds the active board, walks its non-empty cells in order, and plays the
+  // one at offset `direction` from the currently playing (or last played) one.
+  // Wraps around at either end. direction = +1 forward, -1 backward.
+  void playRelativeSound(int direction) {
+    if (direction == 0 || state_.boards.isEmpty()) {
+      return;
+    }
+    const BoardRecord* activeBoard = nullptr;
+    for (const BoardRecord& board : state_.boards) {
+      if (board.id == state_.activeBoardId) {
+        activeBoard = &board;
+        break;
+      }
+    }
+    if (!activeBoard) {
+      activeBoard = &state_.boards.front();
+    }
+
+    QVector<QString> soundIds;
+    int currentIndex = -1;
+    for (int i = 0; i < activeBoard->cells.size(); ++i) {
+      const QString& sid = activeBoard->cells[i].soundId;
+      if (sid.isEmpty()) continue;
+      if (sid == currentlyPlayingSoundId_) {
+        currentIndex = soundIds.size();
+      }
+      soundIds.push_back(sid);
+    }
+    if (soundIds.isEmpty()) {
+      return;
+    }
+    int nextIndex;
+    if (currentIndex < 0) {
+      // Nothing playing yet - pick first (or last for prev).
+      nextIndex = direction > 0 ? 0 : soundIds.size() - 1;
+    } else {
+      nextIndex = (currentIndex + direction + soundIds.size()) % soundIds.size();
+    }
+    playSound(soundIds[nextIndex]);
+  }
+
+  // Cycles activeBoardId through state_.boards by `direction`, wrapping at
+  // both ends. No-op when there is only one board.
+  void switchBoardRelative(int direction) {
+    if (direction == 0 || state_.boards.size() < 2) {
+      return;
+    }
+    int current = -1;
+    for (int i = 0; i < state_.boards.size(); ++i) {
+      if (state_.boards[i].id == state_.activeBoardId) {
+        current = i;
+        break;
+      }
+    }
+    if (current < 0) {
+      current = 0;
+    }
+    const int next = (current + direction + state_.boards.size()) % state_.boards.size();
+    state_.activeBoardId = state_.boards[next].id;
+    storage_.saveState(state_);
+    refreshWindow();
   }
 
   void applyRuntimeConfig() {

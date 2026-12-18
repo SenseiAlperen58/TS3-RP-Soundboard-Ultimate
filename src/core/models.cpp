@@ -342,6 +342,36 @@ QVector<HotkeyBinding> buildHotkeyBindings(const AppState& state) {
     stopAll.keyword = QStringLiteral("global:stop");
     stopAll.displayValue = QStringLiteral("Stop All Playback");
     bindings.push_back(stopAll);
+
+    HotkeyBinding volUp;
+    volUp.keyword = QStringLiteral("global:volume_up");
+    volUp.displayValue = QStringLiteral("Volume Up (+5%)");
+    bindings.push_back(volUp);
+
+    HotkeyBinding volDown;
+    volDown.keyword = QStringLiteral("global:volume_down");
+    volDown.displayValue = QStringLiteral("Volume Down (-5%)");
+    bindings.push_back(volDown);
+
+    HotkeyBinding nextSound;
+    nextSound.keyword = QStringLiteral("global:next_sound");
+    nextSound.displayValue = QStringLiteral("Play Next Sound (Active Board)");
+    bindings.push_back(nextSound);
+
+    HotkeyBinding prevSound;
+    prevSound.keyword = QStringLiteral("global:prev_sound");
+    prevSound.displayValue = QStringLiteral("Play Previous Sound (Active Board)");
+    bindings.push_back(prevSound);
+
+    HotkeyBinding nextBoard;
+    nextBoard.keyword = QStringLiteral("global:next_board");
+    nextBoard.displayValue = QStringLiteral("Switch to Next Board");
+    bindings.push_back(nextBoard);
+
+    HotkeyBinding prevBoard;
+    prevBoard.keyword = QStringLiteral("global:prev_board");
+    prevBoard.displayValue = QStringLiteral("Switch to Previous Board");
+    bindings.push_back(prevBoard);
   }
 
   for (const BoardRecord& board : state.boards) {
