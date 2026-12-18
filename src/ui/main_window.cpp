@@ -1610,8 +1610,8 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
   auto* topBarFrame = new QFrame(this);
   topBarFrame->setObjectName(QStringLiteral("topBarFrame"));
   auto* topBar = new QHBoxLayout(topBarFrame);
-  topBar->setContentsMargins(12, 8, 12, 8);
-  topBar->setSpacing(8);
+  topBar->setContentsMargins(10, 5, 10, 5);
+  topBar->setSpacing(6);
 
   // fALECX brand button
   auto* brandButton = new QToolButton(topBarFrame);
@@ -1635,20 +1635,20 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
   addBoardButton_->setObjectName(QStringLiteral("addBoardButton"));
   addBoardButton_->setText(QStringLiteral("+"));
   addBoardButton_->setToolTip(QStringLiteral("Create board"));
-  addBoardButton_->setFixedSize(34, 34);
+  addBoardButton_->setFixedSize(30, 30);
 
   deleteBoardButton_ = new QToolButton(topBarFrame);
   deleteBoardButton_->setObjectName(QStringLiteral("deleteBoardButton"));
   deleteBoardButton_->setText(QStringLiteral("−"));  // minus sign
   deleteBoardButton_->setToolTip(QStringLiteral("Delete current board"));
-  deleteBoardButton_->setFixedSize(34, 34);
+  deleteBoardButton_->setFixedSize(30, 30);
   deleteBoardButton_->setCursor(Qt::PointingHandCursor);
 
   renameBoardButton_ = new QToolButton(topBarFrame);
   renameBoardButton_->setObjectName(QStringLiteral("renameBoardButton"));
   renameBoardButton_->setText(QStringLiteral("✎"));
   renameBoardButton_->setToolTip(QStringLiteral("Rename current board"));
-  renameBoardButton_->setFixedSize(34, 34);
+  renameBoardButton_->setFixedSize(30, 30);
   renameBoardButton_->setCursor(Qt::PointingHandCursor);
 
   importButton_ = new QPushButton(QStringLiteral("Import Sound"), topBarFrame);
@@ -1694,8 +1694,8 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
   darkModeButton_->setCheckable(true);
   darkModeButton_->setToolTip(QStringLiteral("Toggle dark / light mode"));
   darkModeButton_->setIcon(makeMoonIcon(24));
-  darkModeButton_->setIconSize(QSize(24, 24));
-  darkModeButton_->setFixedSize(38, 38);
+  darkModeButton_->setIconSize(QSize(20, 20));
+  darkModeButton_->setFixedSize(32, 32);
   darkModeButton_->setCursor(Qt::PointingHandCursor);
   topBar->addWidget(darkModeButton_);
 
@@ -1703,7 +1703,7 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
   helpButton_->setObjectName(QStringLiteral("helpButton"));
   helpButton_->setText(QStringLiteral("?"));
   helpButton_->setToolTip(QStringLiteral("How to use"));
-  helpButton_->setFixedSize(38, 38);
+  helpButton_->setFixedSize(32, 32);
   helpButton_->setCursor(Qt::PointingHandCursor);
   topBar->addWidget(helpButton_);
 
@@ -1713,7 +1713,7 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
   auto* statusFrame = new QFrame(this);
   statusFrame->setObjectName(QStringLiteral("statusFrame"));
   auto* statusLayout = new QHBoxLayout(statusFrame);
-  statusLayout->setContentsMargins(14, 5, 14, 5);
+  statusLayout->setContentsMargins(10, 3, 10, 3);
   statusLabel_ = new QLabel(
     QStringLiteral("Select a cell, then import, search YouTube, or assign from the library."),
     statusFrame
@@ -1729,20 +1729,20 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
   // ── Main content ─────────────────────────────────────────────────────────
   auto* contentWidget = new QWidget(this);
   auto* contentLayout = new QVBoxLayout(contentWidget);
-  contentLayout->setContentsMargins(12, 10, 12, 12);
-  contentLayout->setSpacing(8);
+  contentLayout->setContentsMargins(8, 6, 8, 8);
+  contentLayout->setSpacing(6);
 
   // Settings panel
   settingsFrame_ = new QFrame(contentWidget);
   settingsFrame_->setObjectName(QStringLiteral("settingsFrame"));
   settingsFrame_->setFrameShape(QFrame::StyledPanel);
   auto* settingsLayout = new QVBoxLayout(settingsFrame_);
-  settingsLayout->setContentsMargins(14, 10, 14, 10);
-  settingsLayout->setSpacing(8);
+  settingsLayout->setContentsMargins(10, 6, 10, 6);
+  settingsLayout->setSpacing(4);
 
   auto* settingsTitle = new QLabel(QStringLiteral("Settings"), settingsFrame_);
   settingsTitle->setObjectName(QStringLiteral("settingsTitle"));
-  settingsTitle->setStyleSheet(QStringLiteral("font-weight: 700; font-size: 13px;"));
+  settingsTitle->setStyleSheet(QStringLiteral("font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 1px;"));
   settingsLayout->addWidget(settingsTitle);
 
   auto* settingsRows = new QHBoxLayout();
