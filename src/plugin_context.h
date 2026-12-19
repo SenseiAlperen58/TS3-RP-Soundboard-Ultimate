@@ -272,6 +272,21 @@ class PluginContext {
   }
 
   void playHotkey(const QString& keyword) {
+    // TeamSpeak delivers ts3plugin_onHotkeyEvent on its client thread, not the
+    // Qt GUI thread. Running playback control from that thread races with the
+    // capture-injection callback (ts3plugin_onEditCapturedVoiceDataEvent is
+    // called from the audio thread) - specifically, pause() and resume() flip
+    // internal state the audio thread reads, so a pause/resume delivered from
+    // the hotkey thread can leave the inject pump in a state where local audio
+    // keeps playing but no frames are pushed into the captured stream.
+    // The UI button path doesn't hit this because Qt signal/slot marshalls to
+    // the GUI thread for us; replicate that behaviour explicitly here.
+    QMetaObject::invokeMethod(QCoreApplication::instance(),
+      [this, keyword]() { dispatchHotkey(keyword); },
+      Qt::QueuedConnection);
+  }
+
+  void dispatchHotkey(const QString& keyword) {
     // Global playback-control hotkeys bypass the globalHotkeysEnabled toggle:
     // that setting gates per-sound hotkeys, but Pause/Stop are expected to work
     // whenever the user has assigned them.
