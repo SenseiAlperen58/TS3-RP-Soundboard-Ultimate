@@ -297,6 +297,14 @@ bool Sampler::playSoundInternal(const SoundInfo& sound, bool preview) {
 void Sampler::pausePlayback() {
   std::lock_guard<std::mutex> Lock(m_mutex);
   if (m_state == ePLAYING) {
+    // Stop the producer from filling the sample buffers while paused. Without
+    // this, m_source keeps being advanced every 100 ms by SampleProducerThread
+    // so by the time the user resumes, playback is seconds further into the
+    // file than when they paused, and the drained buffers on resume would also
+    // keep growing until the producer catches up. Pairs with the drain in
+    // unpausePlayback() to keep resume frame-accurate on the TS3 side too.
+    m_sampleProducerThread.setBufferEnabled(&m_sbCapture, false);
+    m_sampleProducerThread.setBufferEnabled(&m_sbPlayback, false);
     m_state = ePAUSED;
     if (onPausePlaying) {
       onPausePlaying();
@@ -307,6 +315,26 @@ void Sampler::pausePlayback() {
 void Sampler::unpausePlayback() {
   std::lock_guard<std::mutex> Lock(m_mutex);
   if (m_state == ePAUSED) {
+    // The SampleProducerThread kept pushing samples into m_sbCapture /
+    // m_sbPlayback for the whole duration of the pause, since pausePlayback()
+    // only flipped m_state without disabling the buffers. Draining that stale
+    // backlog before unpausing matters for the capture side: TS3's talk-state
+    // transition (VA -> CONT_TRANS, triggered by onUnpausePlaying) takes a few
+    // hundred milliseconds to commit. If the first fetchInputSamples calls hit
+    // that window with the buffer still full of pre-pause samples, those bytes
+    // are dropped by TS on the server side, and only the audio that plays
+    // AFTER the capture buffer drains ever reaches other users - which for
+    // short sounds is "nothing at all". Local playback kept working because
+    // m_sbPlayback is read by the audio-output callback that's always active,
+    // not gated by a talk-state transition.
+    {
+      SampleBuffer::Lock sblc(m_sbCapture.getMutex());
+      SampleBuffer::Lock sblp(m_sbPlayback.getMutex());
+      m_sbCapture.consume(nullptr, m_sbCapture.avail(), true);
+      m_sbPlayback.consume(nullptr, m_sbPlayback.avail(), true);
+    }
+    m_sampleProducerThread.setBufferEnabled(&m_sbCapture, true);
+    m_sampleProducerThread.setBufferEnabled(&m_sbPlayback, m_localPlayback);
     m_state = ePLAYING;
     if (onUnpausePlaying) {
       onUnpausePlaying();
