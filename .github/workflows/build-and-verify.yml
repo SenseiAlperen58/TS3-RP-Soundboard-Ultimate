@@ -82,18 +82,28 @@ jobs:
 
       - name: Provide ffmpeg / ffprobe
         shell: pwsh
+        # Chocolatey's ffmpeg package installs a ~400KB shim launcher instead of
+        # the real executable, so packaging $ffmpeg.Source shipped a stub that
+        # failed at runtime with "ffmpeg not found". Pull a real static Windows
+        # build from gyan.dev's release-essentials archive instead.
         run: |
-          $ffmpeg = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
-          if (-not $ffmpeg) {
-            choco install ffmpeg -y --no-progress
-            $ffmpeg = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
-          }
-          if (-not $ffmpeg) { throw 'ffmpeg.exe is not available on the runner' }
+          $tmp = Join-Path $env:RUNNER_TEMP 'ffmpeg-dl'
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $zip = Join-Path $tmp 'ffmpeg.zip'
+          $url = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+          Write-Host "Downloading $url"
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          Expand-Archive $zip -DestinationPath $tmp -Force
+          $ffmpeg  = Get-ChildItem -Path $tmp -Filter ffmpeg.exe  -Recurse -File | Select-Object -First 1
+          $ffprobe = Get-ChildItem -Path $tmp -Filter ffprobe.exe -Recurse -File | Select-Object -First 1
+          if (-not $ffmpeg)  { throw 'ffmpeg.exe not found in gyan.dev archive' }
+          if (-not $ffprobe) { throw 'ffprobe.exe not found in gyan.dev archive' }
+          if ($ffmpeg.Length  -lt 20MB) { throw "ffmpeg.exe is only $($ffmpeg.Length) bytes - looks like a shim, not a real build" }
+          if ($ffprobe.Length -lt 20MB) { throw "ffprobe.exe is only $($ffprobe.Length) bytes - looks like a shim, not a real build" }
           New-Item -ItemType Directory -Force -Path resources | Out-Null
-          Copy-Item $ffmpeg.Source resources/ffmpeg.exe -Force
-          $ffprobe = Get-Command ffprobe.exe -ErrorAction SilentlyContinue
-          if (-not $ffprobe) { throw 'ffprobe.exe is not available on the runner' }
-          Copy-Item $ffprobe.Source resources/ffprobe.exe -Force
+          Copy-Item $ffmpeg.FullName  resources/ffmpeg.exe  -Force
+          Copy-Item $ffprobe.FullName resources/ffprobe.exe -Force
+          Write-Host ("Packaged ffmpeg.exe {0:N1} MB, ffprobe.exe {1:N1} MB" -f ($ffmpeg.Length/1MB), ($ffprobe.Length/1MB))
 
       - name: Configure
         run: >
